@@ -35,7 +35,9 @@ export function capitalizeFirstLetter(str: string): string {
  * Debounces a function, ensuring it's not called too frequently.
  * This is useful for events like window resizing or search input changes.
  */
-export function debounce<T extends (...args: any[]) => void>(func: T, delay: number) {
+export function debounce<T extends (...args: never[]) => void>(func: T, delay: number): T;
+export function debounce<T extends (...args: unknown[]) => void>(func: T, delay: number): (...args: Parameters<T>) => void;
+export function debounce<T extends (...args: unknown[]) => void>(func: T, delay: number) {
   let timeout: NodeJS.Timeout;
   return function(this: ThisParameterType<T>, ...args: Parameters<T>) {
     clearTimeout(timeout);

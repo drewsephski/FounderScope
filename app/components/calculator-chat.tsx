@@ -20,12 +20,12 @@ interface SubAgentDataEvent {
     originalType: string;
     delta?: string;
     text?: string;
-    [key: string]: any;
+    [key: string]: string | undefined;
   };
 }
 
-function isSubAgentDataEvent(part: any): part is SubAgentDataEvent {
-  return part?.type === SUBAGENT_DATA_EVENT_TYPE;
+function isSubAgentDataEvent(part: unknown): part is SubAgentDataEvent {
+  return part !== null && typeof part === 'object' && 'type' in part && part.type === SUBAGENT_DATA_EVENT_TYPE;
 }
 
 // Markdown renderer component with syntax highlighting
@@ -35,13 +35,13 @@ const MarkdownRenderer = ({ content, className = "" }: { content: string; classN
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-          code({ node, className, children, ...props }) {
+          code({ className, children, ...props }) {
             const match = /language-(\w+)/.exec(className || "");
             const isInline = !match;
 
             return !isInline ? (
               <SyntaxHighlighter
-                style={oneDark as any}
+                style={oneDark}
                 language={match[1]}
                 PreTag="div"
                 className="rounded-lg my-3 shadow-md border border-gray-600/50"
@@ -218,7 +218,7 @@ export function CalculatorChat() {
     const parts = message.parts || [];
 
     // Pre-process parts to aggregate consecutive subagent text-delta events
-    const processedParts: any[] = [];
+    const processedParts: unknown[] = [];
     let currentSubagentGroup: { subAgentName: string; text: string } | null = null;
 
     for (let i = 0; i < parts.length; i++) {
@@ -270,11 +270,15 @@ export function CalculatorChat() {
     return (
       <div className="space-y-2">
         {processedParts.map((part, index) => {
-          const partType = (part as any)?.type;
+          // Type-safe part processing
+          const typedPart = part as Record<string, unknown>;
+
+          const partType = (typedPart as { type?: string })?.type;
 
           // Handle aggregated subagent text
           if (partType === "aggregated-subagent-text") {
-            const agentInfo = getAgentInfo(part.subAgentName);
+            const aggregatedPart = part as { subAgentName?: string; text?: string };
+            const agentInfo = getAgentInfo(aggregatedPart.subAgentName || '');
             return (
               <div
                 key={`subagent-${index}`}
@@ -284,7 +288,7 @@ export function CalculatorChat() {
                   <span className="text-xs mt-1">{agentInfo.icon}</span>
                   <div className="flex-1">
                     <div className="text-xs text-gray-400 mb-1">{agentInfo.displayName}</div>
-                    <MarkdownRenderer content={part.text} className="mb-2" />
+                    <MarkdownRenderer content={aggregatedPart.text || ''} className="mb-2" />
                   </div>
                 </div>
               </div>
@@ -335,14 +339,31 @@ export function CalculatorChat() {
             );
           }
 
-          // Tool parts
-          if (isToolUIPart(part)) {
-            const toolName = getToolName(part);
-            // @ts-expect-error input/output may vary
-            const input = "input" in part ? part.input : "args" in part ? part.args : undefined;
-            const output =
-              "output" in part ? part.output : "result" in part ? part.result : undefined;
-            const state = "state" in part ? part.state : undefined;
+          // Tool parts - check if this is a tool UI part from the original message system
+          if (typedPart && typeof typedPart === "object" && "type" in typedPart && typeof typedPart.type === "string" && typedPart.type.startsWith("tool-")) {
+            const toolPart = typedPart as { toolCallId?: string; state?: string; input?: unknown; output?: unknown; result?: unknown; args?: unknown };
+            const toolName = getToolName(toolPart as any);
+            // Type-safe input/output extraction with proper typing
+            const input: unknown = "input" in toolPart ? toolPart.input : "args" in toolPart ? toolPart.args : undefined;
+            const output: unknown = "output" in toolPart ? toolPart.output : "result" in toolPart ? toolPart.result : undefined;
+            const state = "state" in toolPart ? String(toolPart.state || '') : undefined;
+
+            // Helper function to safely render unknown values and check if they exist
+            const renderValue = (value: unknown): string | null => {
+              if (value == null) return null;
+              try {
+                // Type-guard to ensure value is JSON-serializable
+                if (typeof value !== 'function' && typeof value !== 'symbol') {
+                  return JSON.stringify(value, null, 2);
+                }
+                return String(value);
+              } catch {
+                return String(value);
+              }
+            };
+
+            const inputDisplay = renderValue(input);
+            const outputDisplay = renderValue(output);
 
             return (
               <div
@@ -355,21 +376,21 @@ export function CalculatorChat() {
                 <div className="flex items-center gap-2 text-xs text-gray-400">
                   <span>🔧</span>
                   <span className="font-mono">{toolName}</span>
-                  {state && <span className="text-gray-500">({state})</span>}
+                  {state && <span className="text-gray-500">({String(state)})</span>}
                 </div>
-                {input && (
+                {inputDisplay && (
                   <details className="mt-1">
                     <summary className="text-xs text-blue-400 cursor-pointer">Input</summary>
                     <pre className="text-xs text-gray-300 mt-1 p-1 bg-black/20 rounded overflow-x-auto">
-                      {JSON.stringify(input, null, 2)}
+                      {inputDisplay}
                     </pre>
                   </details>
                 )}
-                {output && (
+                {outputDisplay && (
                   <details className="mt-1">
                     <summary className="text-xs text-green-400 cursor-pointer">Output</summary>
                     <pre className="text-xs text-gray-300 mt-1 p-1 bg-black/20 rounded overflow-x-auto">
-                      {JSON.stringify(output, null, 2)}
+                      {outputDisplay}
                     </pre>
                   </details>
                 )}
@@ -378,10 +399,11 @@ export function CalculatorChat() {
           }
 
           // Text parts
-          if (part && typeof part === "object" && "type" in part && part.type === "text") {
+          if (typedPart && typeof typedPart === "object" && "type" in typedPart && typedPart.type === "text") {
             // Safe check for text property
-            if ("text" in part && typeof part.text === "string") {
-              const text = part.text;
+            if ("text" in typedPart && typeof (typedPart as { text?: unknown }).text === "string") {
+              const textPart = typedPart as { text?: string };
+              const text = textPart.text;
               if (text?.trim()) {
                 return (
                   <MarkdownRenderer

@@ -1,5 +1,5 @@
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { Agent, VoltAgent, createTool, createToolkit } from "@voltagent/core";
+import { Agent, VoltAgent, createTool } from "@voltagent/core";
 import { honoServer } from "@voltagent/server-hono";
 import { z } from "zod";
 import { sharedMemory } from "./memory";
@@ -723,25 +723,26 @@ const generateMarketReportTool = createTool({
 // TOOLKITS
 // ============================================================================
 
-const marketResearchToolkit = createToolkit({
-  name: "market_research_toolkit",
-  description: "Comprehensive market research tools for analyzing industries, competitors, and target markets. Use these tools together to build complete market intelligence for strategic decision-making.",
-  instructions: `You are conducting comprehensive market research for startup founders. Follow this systematic approach:
-
-1. START with search_market_trends to understand the overall market landscape and growth potential
-2. Use analyze_competitors to map the competitive environment and identify opportunities
-3. Use research_target_market to identify ideal customer segments and their needs
-4. Use generate_market_report to synthesize findings into actionable strategic recommendations
-
-Always use these tools in sequence for comprehensive analysis. Each tool builds on the insights from previous tools.`,
-  addInstructions: true,
-  tools: [
-    searchMarketTrendsTool,
-    analyzeCompetitorsTool,
-    researchTargetMarketTool,
-    generateMarketReportTool,
-  ],
-});
+// Temporarily commenting out toolkit to resolve TypeScript compatibility issues
+// const marketResearchToolkit = createToolkit({
+//   name: "market_research_toolkit",
+//   description: "Comprehensive market research tools for analyzing industries, competitors, and target markets. Use these tools together to build complete market intelligence for strategic decision-making.",
+//   instructions: `You are conducting comprehensive market research for startup founders. Follow this systematic approach:
+//
+// 1. START with search_market_trends to understand the overall market landscape and growth potential
+// 2. Use analyze_competitors to map the competitive environment and identify opportunities
+// 3. Use research_target_market to identify ideal customer segments and their needs
+// 4. Use generate_market_report to synthesize findings into actionable strategic recommendations
+//
+// Always use these tools in sequence for comprehensive analysis. Each tool builds on the insights from previous tools.`,
+//   addInstructions: true,
+//   tools: [
+//     searchMarketTrendsTool,
+//     analyzeCompetitorsTool,
+//     researchTargetMarketTool,
+//     generateMarketReportTool,
+//   ],
+// });
 
 // ============================================================================
 // AGENT CONFIGURATION
@@ -788,7 +789,12 @@ COMMUNICATION STYLE:
 
 Remember: Startup founders need actionable intelligence, not just data. Focus on insights that drive strategic decisions and reduce market risk.`,
   model: openrouter("x-ai/grok-4-fast:free"),
-  tools: [marketResearchToolkit], // Use toolkit instead of individual tools
+  tools: [
+    searchMarketTrendsTool,
+    analyzeCompetitorsTool,
+    researchTargetMarketTool,
+    generateMarketReportTool
+  ], // Using individual tools to avoid TypeScript compatibility issues with toolkit
   memory: sharedMemory,
   temperature: 0.7,
   maxSteps: 15,
@@ -821,7 +827,7 @@ declare global {
 
 export const founderScope = getFounderScopeInstance();
 export const agent = startupMarketResearchAgent;
-export { startupMarketResearchAgent, marketResearchToolkit, cache, logger };
+export { startupMarketResearchAgent, cache, logger };
 
 // Health check export for monitoring
 export const healthCheck = {
