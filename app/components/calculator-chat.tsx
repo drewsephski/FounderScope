@@ -1,7 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, type UIMessage, getToolName, isToolUIPart } from "ai";
+import { DefaultChatTransport, type UIMessage, getToolName } from "ai";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -22,6 +22,16 @@ interface SubAgentDataEvent {
     text?: string;
     [key: string]: string | undefined;
   };
+}
+
+interface ToolCallData {
+  toolCallId: string;
+  state?: string;
+  input?: unknown;
+  output?: unknown;
+  result?: unknown;
+  args?: unknown;
+  type: `tool-${string}`;
 }
 
 function isSubAgentDataEvent(part: unknown): part is SubAgentDataEvent {
@@ -341,8 +351,8 @@ export function CalculatorChat() {
 
           // Tool parts - check if this is a tool UI part from the original message system
           if (typedPart && typeof typedPart === "object" && "type" in typedPart && typeof typedPart.type === "string" && typedPart.type.startsWith("tool-")) {
-            const toolPart = typedPart as { toolCallId?: string; state?: string; input?: unknown; output?: unknown; result?: unknown; args?: unknown };
-            const toolName = getToolName(toolPart as any);
+            const toolPart = typedPart as unknown as ToolCallData;
+            const toolName = getToolName(toolPart as unknown as Parameters<typeof getToolName>[0]);
             // Type-safe input/output extraction with proper typing
             const input: unknown = "input" in toolPart ? toolPart.input : "args" in toolPart ? toolPart.args : undefined;
             const output: unknown = "output" in toolPart ? toolPart.output : "result" in toolPart ? toolPart.result : undefined;
